@@ -1,0 +1,10 @@
+local
+  $(SML_LIB)/basis/basis.mlb
+in
+  month.sig
+  month.sml
+  weekday.sig
+  weekday.sml
+  date.sig
+  date.sml
+end

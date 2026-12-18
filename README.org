@@ -1,0 +1,115 @@
+#+title: Calendar
+
+Calendar is a Gregorian calendar library for Standard ML. It supports partial
+dates, ISO week numbers and second-precision clock readings.
+Dates and clock readings each fit in one word. Adding days and computing
+date differences take constant time across the entire calendar range.
+
+* Dates
+
+=Calendar.Date.t= represents a Gregorian calendar date from =0000-01-01= to
+=9999-12-31=. Each date fits in one =Word.word=. The calendar arithmetic
+uses the same Gregorian rules throughout this range.
+
+#+begin_src sml
+structure D = Calendar.Date
+
+val leap = D.date {year = 2024, month = Calendar.Month.Feb, day = 29}
+val next = D.+ (leap, 1)
+
+val text = D.toString next                   (* "2024-03-01" *)
+val days = D.- (next, leap)                  (* 1 *)
+val weekday = D.weekDay next                 (* Calendar.Weekday.Fri *)
+val invalid = D.fromString "2023-02-29"      (* NONE *)
+#+end_src
+
+=D.date= raises =D.Date= for invalid fields. =D.fromString= accepts
+=YYYY-MM-DD=, =YYYYMMDD=, =YYYY/MM/DD= and =DD MMM YYYY= (e.g. =18 Dec 2026=).
+It ignores surrounding whitespace and accepts mixed-case month abbreviations.
+Separated dates can omit leading zeros in the month and day, as in =2026/1/2=
+or =2 Jan 2026=. Years require four digits and compact dates require eight.
+Invalid input returns =NONE=.
+
+Use =D.+= and =D.-= for whole days. Month shifts take a =D.yearMonth=
+and year shifts take a =D.year=. This keeps the precision unchanged and
+leaves the handling of missing days to the scheduling application.
+
+See the signatures for [[file:date/date.sig][Date]], [[file:date/month.sig][Month]] and [[file:date/weekday.sig][Weekday]].
+
+** Partial dates
+
+Use =D.year= for a year, =D.yearMonth= for a year and month, and =D.t=
+for a complete date. Each precision fits in one word. The type determines
+which fields are available. For example, the compiler rejects =D.day feb=
+when =feb= represents a whole month.
+
+#+begin_src sml
+val published = D.fromYear 2024
+val feb = D.fromYearMonth {year = 2024, month = Calendar.Month.Feb}
+
+val march = D.addMonths (feb, 1)             (* 2024-03 *)
+val nextYear = D.addYears (published, 1)     (* 2025 *)
+val yearText = D.toString published          (* "2024" *)
+val monthText = D.toString feb               (* "2024-02" *)
+val daysInFeb = D.datesBetween (D.bounds feb) (* 29 dates *)
+#+end_src
+
+=D.bounds= returns the first and last possible dates, inclusive. For a
+complete date both endpoints are that date. Comparison requires the same
+precision on both sides.
+
+When the precision is unknown until parsing, =D.partialFromString= returns
+=SOME (D.Year y)=, =SOME (D.YearMonth ym)=, =SOME (D.Full d)= or =NONE=.
+It accepts =YYYY=, =YYYY-MM= and the complete formats above. A numeric
+month can omit its leading zero and the separator can be a slash.
+=D.partialToString= preserves the precision. =D.fromString= continues
+to require a complete date.
+
+* Time of day
+
+[[file:time/time-of-day.sig][Calendar.TimeOfDay.t]] stores a clock reading to the second in one =Word.word=.
+It has no date or time zone. Hours range from 00 to 23, minutes from 00 to 59
+and seconds from 00 to 60. The value 60 is reserved for a positive leap second.
+
+#+begin_src sml
+structure T = Calendar.TimeOfDay
+
+val start = T.time {hour = 14, minute = 30, second = 0}
+val text = T.toString start                      (* "14:30:00" *)
+val short = T.fromString "14:30"                 (* SOME start *)
+val basic = T.toStringIso8601Basic start          (* "143000" *)
+#+end_src
+
+=T.time= raises =T.TimeOfDay= for invalid fields. =T.fromString= accepts
+=HH:MM:SS=, =HHMMSS= and =HH:MM= with seconds defaulting to zero.
+Invalid input returns =NONE=. A clock reading has no UTC suffix.
+Checking whether a leap second occurred requires a date and zone.
+
+* Local and absolute time
+
+[[file:time/time.sig][Calendar.Time.localTime]] pairs a date with a clock reading. An explicit zone
+turns that pair into a =Calendar.Time.t=, an absolute instant with second
+precision. The same instant can be displayed in different zones.
+
+#+begin_src sml
+structure A = Calendar.Time
+
+val meeting = {date = D.date {year = 2026, month = Calendar.Month.Dec, day = 18},
+               time = T.time {hour = 0, minute = 30, second = 0}}
+val east = A.Zone.fromMinutes 480
+val instant = A.fromLocal (meeting, east)
+val utcText = A.toString instant        (* "20261217T163000Z" *)
+val here = A.toLocal (instant, east)
+val localText = A.localToString here    (* "20261218T003000" *)
+#+end_src
+
+In ISO 8601 basic format, =A.fromString= requires the UTC suffix =Z= and
+=A.localFromString= requires a local value without a suffix. Both require
+seconds. Zones support UTC and fixed offsets in minutes east of UTC.
+Named time zones and daylight-saving transitions are outside this interface.
+
+=A.now ()= reads the current instant. =A.+= shifts an instant by whole
+seconds and =A.-= returns the signed difference in seconds. Both use
+=LargeInt.int= for intervals and count the positive leap seconds in the
+[[https://data.iana.org/time-zones/tzdb/leapseconds][IANA table]] through December 2016. New insertions require a table update.
+Converting a local reading checks any leap second against that table in UTC.

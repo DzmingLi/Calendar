@@ -1,0 +1,10 @@
+local
+  $(SML_LIB)/basis/basis.mlb
+  structure StandardDate = Date
+in
+  ../date/date.mlb
+  time-of-day.sig
+  time-of-day.sml
+  time.sig
+  time.sml
+end
